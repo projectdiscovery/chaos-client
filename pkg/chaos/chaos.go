@@ -255,7 +255,10 @@ func (c *Client) GetBBQSubdomains(req *SubdomainsRequest) chan *BBQResult {
 			buf := make([]byte, maxCapacity)
 			scanner.Buffer(buf, maxCapacity)
 			for scanner.Scan() {
-				results <- &BBQResult{Data: scanner.Bytes()}
+				results <- &BBQResult{Data: append([]byte(nil), scanner.Bytes()...)}
+			}
+			if err := scanner.Err(); err != nil {
+				results <- &BBQResult{Error: errors.Wrap(err, "could not read recon data")}
 			}
 		}
 
