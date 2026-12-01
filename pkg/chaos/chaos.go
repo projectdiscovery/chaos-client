@@ -159,29 +159,31 @@ func (c *Client) GetSubdomains(req *SubdomainsRequest) chan *Result {
 		default:
 			defer pdhttputil.DrainResponseBody(resp)
 			d := json.NewDecoder(resp.Body)
-			if !checkToken(d, "{") {
-				return
-			}
-			if !checkToken(d, "domain") {
-				return
-			}
-			if !checkToken(d, req.Domain) {
-				return
-			}
-			if !checkToken(d, "subdomains") {
-				return
-			}
-			if !checkToken(d, "[") {
-				return
+			for _, token := range []string{"{", "domain", req.Domain, "subdomains", "["} {
+				if err := expectToken(d, token); err != nil {
+					results <- &Result{Error: errors.Wrap(err, "could not decode subdomains response")}
+					return
+				}
 			}
 
 			for d.More() {
-				// process all the tokens within the list
 				token, err := d.Token()
-				if token == nil || err != nil {
-					break
+				if err != nil {
+					results <- &Result{Error: errors.Wrap(err, "could not decode subdomain")}
+					return
 				}
-				results <- &Result{Subdomain: fmt.Sprintf("%s", token)}
+				subdomain, ok := token.(string)
+				if !ok {
+					results <- &Result{Error: fmt.Errorf("expected subdomain string, got %v", token)}
+					return
+				}
+				results <- &Result{Subdomain: subdomain}
+			}
+			for _, token := range []string{"]", "}"} {
+				if err := expectToken(d, token); err != nil {
+					results <- &Result{Error: errors.Wrap(err, "could not decode subdomains response")}
+					return
+				}
 			}
 		}
 	}(results)
@@ -189,9 +191,15 @@ func (c *Client) GetSubdomains(req *SubdomainsRequest) chan *Result {
 	return results
 }
 
-func checkToken(d *json.Decoder, value string) bool {
+func expectToken(d *json.Decoder, value string) error {
 	token, err := d.Token()
-	return strings.EqualFold(fmt.Sprint(token), value) && err == nil
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(fmt.Sprint(token), value) {
+		return fmt.Errorf("expected JSON token %q, got %v", value, token)
+	}
+	return nil
 }
 
 type BBQData struct {
