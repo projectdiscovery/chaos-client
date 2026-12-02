@@ -148,6 +148,9 @@ func processList(client *chaos.Client, opts *Options) {
 	if err != nil {
 		gologger.Fatal().Msgf("Could not read domain list: %s\n", err)
 	}
+	if file != os.Stdin {
+		defer file.Close()
+	}
 
 	in := bufio.NewScanner(file)
 	for in.Scan() {
