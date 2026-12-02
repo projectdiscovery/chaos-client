@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/projectdiscovery/chaos-client/pkg/chaos"
 	"github.com/projectdiscovery/gologger"
@@ -147,10 +148,17 @@ func processList(client *chaos.Client, opts *Options) {
 	if err != nil {
 		gologger.Fatal().Msgf("Could not read domain list: %s\n", err)
 	}
+	if file != os.Stdin {
+		defer func() { _ = file.Close() }()
+	}
 
 	in := bufio.NewScanner(file)
 	for in.Scan() {
-		opts.Domain = in.Text()
+		// a CRLF list or a blank line must not become part of the request URL
+		opts.Domain = strings.TrimSpace(in.Text())
+		if opts.Domain == "" {
+			continue
+		}
 		if opts.BBQ {
 			processBBQDomain(client, opts)
 		} else {

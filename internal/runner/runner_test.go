@@ -7,6 +7,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/projectdiscovery/chaos-client/pkg/chaos"
+	"github.com/projectdiscovery/gologger"
+	"github.com/projectdiscovery/gologger/levels"
+	"github.com/projectdiscovery/gologger/writer"
 )
 
 func TestWriteJSONLineOneNewline(t *testing.T) {
@@ -53,5 +58,27 @@ func TestWriteSubdomainWithOutputFilePrintsOnce(t *testing.T) {
 		if n := strings.Count(string(data), "www.example.com"); n != 1 {
 			t.Fatalf("%s has %d copies of www.example.com, want 1: %q", filepath.Base(f), n, data)
 		}
+	}
+}
+
+type captureWriter struct{ buf bytes.Buffer }
+
+func (c *captureWriter) Write(data []byte, _ levels.Level) { c.buf.Write(data) }
+
+func TestProcessListSkipsBlankLines(t *testing.T) {
+	list := filepath.Join(t.TempDir(), "domains.txt")
+	if err := os.WriteFile(list, []byte(" \r\n\t\n\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	logs := &captureWriter{}
+	var _ writer.Writer = logs
+	gologger.DefaultLogger.SetWriter(logs)
+	defer gologger.DefaultLogger.SetWriter(writer.NewCLI())
+
+	processList(chaos.New("key"), &Options{DomainsFile: list})
+
+	if logs.buf.Len() != 0 {
+		t.Fatalf("blank lines must be skipped, got log output: %q", logs.buf.String())
 	}
 }
