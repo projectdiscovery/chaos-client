@@ -34,6 +34,9 @@ func TestGetSubdomainsInvalidResponse(t *testing.T) {
 		{"null subdomain", `{"domain":"example.com","subdomains":[null]}`, nil, true},
 		{"truncated array", `{"domain":"example.com","subdomains":["www",`, []string{"www"}, true},
 		{"missing object end", `{"domain":"example.com","subdomains":["www"]`, []string{"www"}, true},
+		{"trailing fields", `{"domain":"example.com","subdomains":["www"],"count":1,"meta":{"a":[1,2]}}`, []string{"www"}, false},
+		{"truncated trailing field", `{"domain":"example.com","subdomains":["www"],"count":`, []string{"www"}, true},
+		{"trailing fields missing object end", `{"domain":"example.com","subdomains":["www"],"count":1`, []string{"www"}, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &Client{httpClient: retryablehttp.NewWithHTTPClient(&http.Client{Transport: responseTransport{tt.body}}, retryablehttp.DefaultOptionsSingle)}

@@ -179,11 +179,25 @@ func (c *Client) GetSubdomains(req *SubdomainsRequest) chan *Result {
 				}
 				results <- &Result{Subdomain: subdomain}
 			}
-			for _, token := range []string{"]", "}"} {
-				if err := expectToken(d, token); err != nil {
+			if err := expectToken(d, "]"); err != nil {
+				results <- &Result{Error: errors.Wrap(err, "could not decode subdomains response")}
+				return
+			}
+			// skip any fields that follow the subdomains array
+			for d.More() {
+				if _, err := d.Token(); err != nil {
 					results <- &Result{Error: errors.Wrap(err, "could not decode subdomains response")}
 					return
 				}
+				var v json.RawMessage
+				if err := d.Decode(&v); err != nil {
+					results <- &Result{Error: errors.Wrap(err, "could not decode subdomains response")}
+					return
+				}
+			}
+			if err := expectToken(d, "}"); err != nil {
+				results <- &Result{Error: errors.Wrap(err, "could not decode subdomains response")}
+				return
 			}
 		}
 	}(results)
