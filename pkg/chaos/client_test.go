@@ -5,18 +5,10 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/projectdiscovery/retryablehttp-go"
 )
-
-type closeTracker struct {
-	io.Reader
-	closed *atomic.Bool
-}
-
-func (c closeTracker) Close() error { c.closed.Store(true); return nil }
 
 type funcTransport func(*http.Request) (*http.Response, error)
 
@@ -52,4 +44,3 @@ func TestClientDoRateLimitInitIsRaceFree(t *testing.T) {
 	}
 	wg.Wait()
 }
-

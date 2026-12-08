@@ -102,6 +102,8 @@ func (c *Client) GetStatistics(req *GetStatisticsRequest) (*GetStatisticsRespons
 		return nil, errors.Wrap(err, "could not make request.")
 	}
 
+	defer pdhttputil.DrainResponseBody(resp)
+
 	if resp.StatusCode != http.StatusOK {
 		body, err := io.ReadAll(resp.Body)
 		if err != nil {
@@ -109,8 +111,6 @@ func (c *Client) GetStatistics(req *GetStatisticsRequest) (*GetStatisticsRespons
 		}
 		return nil, InvalidStatusCodeError{StatusCode: resp.StatusCode, Message: body}
 	}
-
-	defer pdhttputil.DrainResponseBody(resp)
 
 	response := GetStatisticsResponse{}
 	err = jsoniter.NewDecoder(resp.Body).Decode(&response)
