@@ -92,6 +92,10 @@ func writeSubdomain(opts *Options, subdomain string) error {
 
 // writeJSONLine writes one JSON value followed by a single newline.
 func writeJSONLine(w io.Writer, r io.Reader) {
+	// The reader is an API response body; release it once it is consumed.
+	if c, ok := r.(io.Closer); ok {
+		defer func() { _ = c.Close() }()
+	}
 	var buf bytes.Buffer
 	_, _ = io.Copy(&buf, r)
 	_, _ = fmt.Fprintf(w, "%s\n", bytes.TrimRight(buf.Bytes(), "\r\n"))
