@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	jsoniter "github.com/json-iterator/go"
@@ -34,13 +35,18 @@ type Client struct {
 	apiKey     string
 	httpClient *retryablehttp.Client
 	ratelimit  *ratelimit.Limiter
+	// mu guards ratelimit, which is created lazily by concurrent requests.
+	mu sync.Mutex
 }
 
 // do adds apiKey and implements rate limit
 func (c *Client) do(request *retryablehttp.Request) (*http.Response, error) {
 	request.Header.Set("Authorization", c.apiKey)
-	if c.ratelimit != nil {
-		c.ratelimit.Take()
+	c.mu.Lock()
+	limiter := c.ratelimit
+	c.mu.Unlock()
+	if limiter != nil {
+		limiter.Take()
 	}
 	// add pdtm required metadata
 	if request.Params == nil {
@@ -53,13 +59,17 @@ func (c *Client) do(request *retryablehttp.Request) (*http.Response, error) {
 	request.URL.Update()
 
 	resp, err := c.httpClient.Do(request)
-	if resp != nil && c.ratelimit == nil {
-		rl := resp.Header.Get("X-Ratelimit-Limit")
-		rlMax, err := strconv.Atoi(rl)
-		if err == nil && rlMax > 0 {
-			// if er then ratelimit header is not present. Hence no rate limit
-			c.ratelimit = ratelimit.New(context.Background(), uint(rlMax), time.Minute)
+	if resp != nil {
+		c.mu.Lock()
+		if c.ratelimit == nil {
+			rl := resp.Header.Get("X-Ratelimit-Limit")
+			rlMax, err := strconv.Atoi(rl)
+			if err == nil && rlMax > 0 {
+				// if er then ratelimit header is not present. Hence no rate limit
+				c.ratelimit = ratelimit.New(context.Background(), uint(rlMax), time.Minute)
+			}
 		}
+		c.mu.Unlock()
 	}
 	return resp, err
 }
