@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -92,7 +93,7 @@ type GetStatisticsResponse struct {
 
 // GetStatistics returns the statistics for a given domain.
 func (c *Client) GetStatistics(req *GetStatisticsRequest) (*GetStatisticsResponse, error) {
-	request, err := retryablehttp.NewRequest(http.MethodGet, fmt.Sprintf("https://dns.projectdiscovery.io/dns/%s", req.Domain), nil)
+	request, err := retryablehttp.NewRequest(http.MethodGet, fmt.Sprintf("https://dns.projectdiscovery.io/dns/%s", escapeDomain(req.Domain)), nil)
 	if err != nil {
 		return nil, errors.Wrap(err, "could not create request.")
 	}
@@ -140,7 +141,7 @@ func (c *Client) GetSubdomains(req *SubdomainsRequest) chan *Result {
 	go func(results chan *Result) {
 		defer close(results)
 
-		request, err := retryablehttp.NewRequest(http.MethodGet, fmt.Sprintf("https://dns.projectdiscovery.io/dns/%s/subdomains", req.Domain), nil)
+		request, err := retryablehttp.NewRequest(http.MethodGet, fmt.Sprintf("https://dns.projectdiscovery.io/dns/%s/subdomains", escapeDomain(req.Domain)), nil)
 		if err != nil {
 			results <- &Result{Error: errors.Wrap(err, "could not create request.")}
 			return
@@ -215,6 +216,19 @@ func (c *Client) GetSubdomains(req *SubdomainsRequest) chan *Result {
 	return results
 }
 
+// escapeDomain escapes a domain for use as a single URL path segment, so a
+// value containing "/", "?", or "#" cannot change which API endpoint the
+// authenticated request is sent to.
+func escapeDomain(domain string) string {
+	escaped := url.PathEscape(domain)
+	if escaped == "." || escaped == ".." {
+		// PathEscape leaves dots alone, but a bare dot segment would be
+		// resolved away by the server instead of naming a domain.
+		escaped = strings.ReplaceAll(escaped, ".", "%2E")
+	}
+	return escaped
+}
+
 func expectToken(d *json.Decoder, value string) error {
 	token, err := d.Token()
 	if err != nil {
@@ -254,7 +268,7 @@ func (c *Client) GetBBQSubdomains(req *SubdomainsRequest) chan *BBQResult {
 	go func(results chan *BBQResult) {
 		defer close(results)
 
-		request, err := retryablehttp.NewRequest(http.MethodGet, fmt.Sprintf("https://dns.projectdiscovery.io/dns/%s/public-recon-data", req.Domain), nil)
+		request, err := retryablehttp.NewRequest(http.MethodGet, fmt.Sprintf("https://dns.projectdiscovery.io/dns/%s/public-recon-data", escapeDomain(req.Domain)), nil)
 		if err != nil {
 			results <- &BBQResult{Error: errors.Wrap(err, "could not create request.")}
 			return
