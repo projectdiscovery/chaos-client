@@ -84,3 +84,41 @@ func TestGetSubdomainsJSONOutput(t *testing.T) {
 		t.Errorf("result count = %d, want 1", count)
 	}
 }
+
+func TestDomainIsEscapedAsSinglePathSegment(t *testing.T) {
+	var paths []string
+	c := &Client{httpClient: retryablehttp.NewWithHTTPClient(&http.Client{Transport: funcTransport(func(r *http.Request) (*http.Response, error) {
+		paths = append(paths, r.URL.EscapedPath())
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"subdomains":1}`)), Request: r}, nil
+	})}, retryablehttp.DefaultOptionsSingle)}
+
+	domain := "example.com/../add?x=1#frag"
+	if _, err := c.GetStatistics(&GetStatisticsRequest{Domain: domain}); err != nil {
+		t.Fatal(err)
+	}
+	for result := range c.GetSubdomains(&SubdomainsRequest{Domain: domain, OutputFormat: "json"}) {
+		if result.Error != nil {
+			t.Fatal(result.Error)
+		}
+		_ = (*result.Reader).Close()
+	}
+	for result := range c.GetBBQSubdomains(&SubdomainsRequest{Domain: domain, OutputFormat: "json"}) {
+		if result.Error != nil {
+			t.Fatal(result.Error)
+		}
+		_ = (*result.Reader).Close()
+	}
+	if _, err := c.GetStatistics(&GetStatisticsRequest{Domain: ".."}); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{
+		"/dns/example.com%2F..%2Fadd%3Fx=1%23frag",
+		"/dns/example.com%2F..%2Fadd%3Fx=1%23frag/subdomains",
+		"/dns/example.com%2F..%2Fadd%3Fx=1%23frag/public-recon-data",
+		"/dns/%2E%2E",
+	}
+	if !reflect.DeepEqual(paths, want) {
+		t.Errorf("request paths = %v, want %v", paths, want)
+	}
+}
