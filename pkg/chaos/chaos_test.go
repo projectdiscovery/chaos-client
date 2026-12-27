@@ -1,6 +1,7 @@
 package chaos
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"reflect"
@@ -120,5 +121,59 @@ func TestDomainIsEscapedAsSinglePathSegment(t *testing.T) {
 	}
 	if !reflect.DeepEqual(paths, want) {
 		t.Errorf("request paths = %v, want %v", paths, want)
+	}
+}
+
+type failingReadBody struct {
+	err    error
+	closed bool
+}
+
+func (f *failingReadBody) Read([]byte) (int, error) { return 0, f.err }
+func (f *failingReadBody) Close() error             { f.closed = true; return nil }
+
+func TestNonOKReadErrorClosesBody(t *testing.T) {
+	readErr := errors.New("read failed")
+	for _, tc := range []struct {
+		name string
+		call func(*Client) error
+	}{
+		{
+			name: "GetSubdomains",
+			call: func(c *Client) error {
+				var err error
+				for r := range c.GetSubdomains(&SubdomainsRequest{Domain: "example.com"}) {
+					if r.Error != nil && err == nil {
+						err = r.Error
+					}
+				}
+				return err
+			},
+		},
+		{
+			name: "GetBBQSubdomains",
+			call: func(c *Client) error {
+				var err error
+				for r := range c.GetBBQSubdomains(&SubdomainsRequest{Domain: "example.com"}) {
+					if r.Error != nil && err == nil {
+						err = r.Error
+					}
+				}
+				return err
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := &failingReadBody{err: readErr}
+			c := &Client{httpClient: retryablehttp.NewWithHTTPClient(&http.Client{Transport: funcTransport(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusInternalServerError, Header: make(http.Header), Body: body, Request: r}, nil
+			})}, retryablehttp.DefaultOptionsSingle)}
+			if err := tc.call(c); err == nil {
+				t.Fatal("expected error")
+			}
+			if !body.closed {
+				t.Fatal("response body was not closed on non-200 read error")
+			}
+		})
 	}
 }

@@ -154,12 +154,12 @@ func (c *Client) GetSubdomains(req *SubdomainsRequest) chan *Result {
 		}
 
 		if resp.StatusCode != http.StatusOK {
+			defer pdhttputil.DrainResponseBody(resp)
 			body, err := io.ReadAll(resp.Body)
 			if err != nil {
 				results <- &Result{Error: errors.Wrap(err, "could not read response.")}
 				return
 			}
-			pdhttputil.DrainResponseBody(resp)
 			results <- &Result{Error: InvalidStatusCodeError{StatusCode: resp.StatusCode, Message: body}}
 			return
 		}
@@ -281,12 +281,12 @@ func (c *Client) GetBBQSubdomains(req *SubdomainsRequest) chan *BBQResult {
 		}
 
 		if resp.StatusCode != http.StatusOK {
+			defer pdhttputil.DrainResponseBody(resp)
 			body, err := io.ReadAll(resp.Body)
 			if err != nil {
 				results <- &BBQResult{Error: errors.Wrap(err, "could not read response.")}
 				return
 			}
-			pdhttputil.DrainResponseBody(resp)
 			results <- &BBQResult{Error: InvalidStatusCodeError{StatusCode: resp.StatusCode, Message: body}}
 			return
 		}
