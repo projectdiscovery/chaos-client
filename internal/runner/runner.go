@@ -65,11 +65,6 @@ func processDomain(client *chaos.Client, opts *Options) {
 			continue
 		}
 		if writeFailed {
-			if opts.JSONOutput && item.Reader != nil {
-				if c, ok := (*item.Reader).(io.Closer); ok {
-					_ = c.Close()
-				}
-			}
 			continue
 		}
 		if opts.OnResult != nil {
