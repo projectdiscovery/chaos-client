@@ -58,10 +58,19 @@ func processDomain(client *chaos.Client, opts *Options) {
 	if opts.JSONOutput {
 		req.OutputFormat = "json"
 	}
+	writeFailed := false
 	for item := range client.GetSubdomains(req) {
 		if item.Error != nil {
 			gologger.Error().Msgf("Could not get subdomains for %s: %s\n", opts.Domain, item.Error)
-			break
+			continue
+		}
+		if writeFailed {
+			if opts.JSONOutput && item.Reader != nil {
+				if c, ok := (*item.Reader).(io.Closer); ok {
+					_ = c.Close()
+				}
+			}
+			continue
 		}
 		if opts.OnResult != nil {
 			opts.OnResult(item)
@@ -69,12 +78,12 @@ func processDomain(client *chaos.Client, opts *Options) {
 		if opts.JSONOutput {
 			if err := writeJSONLine(opts.outputWriter, *item.Reader); err != nil {
 				gologger.Error().Msgf("Could not write JSON results for %s: %s\n", opts.Domain, err)
-				break
+				writeFailed = true
 			}
 		} else {
 			if err := writeSubdomain(opts, item.Subdomain); err != nil {
 				gologger.Error().Msgf("Could not write results to file %s for %s: %s\n", opts.Output, opts.Domain, err)
-				break
+				writeFailed = true
 			}
 		}
 	}
