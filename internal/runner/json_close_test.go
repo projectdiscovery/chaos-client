@@ -20,7 +20,9 @@ func (b *trackedBody) Close() error { b.closed = true; return nil }
 func TestWriteJSONLineClosesBody(t *testing.T) {
 	body := &trackedBody{Reader: strings.NewReader(`{"domain":"example.com"}`)}
 	buf := &bytes.Buffer{}
-	writeJSONLine(buf, body)
+	if err := writeJSONLine(buf, body); err != nil {
+		t.Fatal(err)
+	}
 	if buf.String() != "{\"domain\":\"example.com\"}\n" {
 		t.Fatalf("output = %q", buf.String())
 	}

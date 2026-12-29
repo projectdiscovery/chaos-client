@@ -58,20 +58,27 @@ func processDomain(client *chaos.Client, opts *Options) {
 	if opts.JSONOutput {
 		req.OutputFormat = "json"
 	}
+	writeFailed := false
 	for item := range client.GetSubdomains(req) {
 		if item.Error != nil {
 			gologger.Error().Msgf("Could not get subdomains for %s: %s\n", opts.Domain, item.Error)
-			break
+			continue
+		}
+		if writeFailed {
+			continue
 		}
 		if opts.OnResult != nil {
 			opts.OnResult(item)
 		}
 		if opts.JSONOutput {
-			writeJSONLine(opts.outputWriter, *item.Reader)
+			if err := writeJSONLine(opts.outputWriter, *item.Reader); err != nil {
+				gologger.Error().Msgf("Could not write JSON results for %s: %s\n", opts.Domain, err)
+				writeFailed = true
+			}
 		} else {
 			if err := writeSubdomain(opts, item.Subdomain); err != nil {
 				gologger.Error().Msgf("Could not write results to file %s for %s: %s\n", opts.Output, opts.Domain, err)
-				break
+				writeFailed = true
 			}
 		}
 	}
@@ -79,9 +86,10 @@ func processDomain(client *chaos.Client, opts *Options) {
 
 // writeSubdomain prints a subdomain to stdout and, when an output file is set, writes it to that file.
 func writeSubdomain(opts *Options, subdomain string) error {
-	if subdomain != "" {
-		gologger.Silent().Msgf("%s.%s\n", subdomain, opts.Domain)
+	if subdomain == "" {
+		return nil
 	}
+	gologger.Silent().Msgf("%s.%s\n", subdomain, opts.Domain)
 	if opts.Output != "" {
 		// stdout already got the line above, so write to the file only
 		_, err := fmt.Fprintf(opts.outputFile, "%s.%s\n", subdomain, opts.Domain)
@@ -91,14 +99,17 @@ func writeSubdomain(opts *Options, subdomain string) error {
 }
 
 // writeJSONLine writes one JSON value followed by a single newline.
-func writeJSONLine(w io.Writer, r io.Reader) {
+func writeJSONLine(w io.Writer, r io.Reader) error {
 	// The reader is an API response body; release it once it is consumed.
 	if c, ok := r.(io.Closer); ok {
 		defer func() { _ = c.Close() }()
 	}
 	var buf bytes.Buffer
-	_, _ = io.Copy(&buf, r)
-	_, _ = fmt.Fprintf(w, "%s\n", bytes.TrimRight(buf.Bytes(), "\r\n"))
+	if _, err := io.Copy(&buf, r); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintf(w, "%s\n", bytes.TrimRight(buf.Bytes(), "\r\n"))
+	return err
 }
 
 func processBBQDomain(client *chaos.Client, opts *Options) {
@@ -117,7 +128,10 @@ func processBBQDomain(client *chaos.Client, opts *Options) {
 		}
 		var bbqdata chaos.BBQData
 		if opts.JSONOutput {
-			writeJSONLine(opts.outputWriter, *item.Reader)
+			if err := writeJSONLine(opts.outputWriter, *item.Reader); err != nil {
+				gologger.Error().Msgf("Could not write JSON results for %s: %s\n", opts.Domain, err)
+				break
+			}
 		} else {
 			if err := json.Unmarshal(item.Data, &bbqdata); err != nil {
 				gologger.Error().Msgf("Could not unmarshal response: %s\n", err)
@@ -168,5 +182,8 @@ func processList(client *chaos.Client, opts *Options) {
 		} else {
 			processDomain(client, opts)
 		}
+	}
+	if err := in.Err(); err != nil {
+		gologger.Error().Msgf("Could not read domain list: %s\n", err)
 	}
 }
